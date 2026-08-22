@@ -137,7 +137,6 @@ export default function AdminDashboardSeguro() {
     if (adminVerificado) fetchData();
   }, [adminVerificado]);
 
-// 🟢 FUNCIÓN DE APROBACIÓN CON DEPURACIÓN Y CONTROL DE ERRORES
   const aprobarPedidoWhatsApp = async (pedido: PedidoWhatsApp) => {
     if (!window.confirm(`¿Estás seguro de aprobar el pedido ${pedido.id}? Esto registrará la venta y descontará el inventario.`)) {
       return;
@@ -147,7 +146,6 @@ export default function AdminDashboardSeguro() {
 
     try {
       for (const item of pedido.productos) {
-        // 1. Registrar venta en la base de datos
         const resVenta = await fetch('/api/ventas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -165,7 +163,6 @@ export default function AdminDashboardSeguro() {
           throw new Error(`Error en API de ventas: ${errorText}`);
         }
 
-        // 2. Descontar stock buscando por ID
         const productoActual = productos.find(p => String(p.id) === String(item.id));
         if (productoActual) {
           const nuevoStock = Math.max(0, Number(productoActual.stock) - Number(item.cantidad));
@@ -199,14 +196,12 @@ export default function AdminDashboardSeguro() {
         }
       }
 
-      // 3. Remover el pedido aprobado de la lista de WhatsApp
       const actualizados = pedidosWhatsApp.filter(p => p.id !== pedido.id);
       setPedidosWhatsApp(actualizados);
       localStorage.setItem('opalo_pedidos_whatsapp', JSON.stringify(actualizados));
 
       setMensajeGlobal({ texto: `✨ ¡Pedido ${pedido.id} aprobado con éxito! Venta registrada y stock actualizado.`, tipo: 'exito' });
       
-      // 4. Refrescar todos los datos del dashboard
       await fetchData();
 
       setTimeout(() => setMensajeGlobal({ texto: '', tipo: '' }), 4000);
@@ -410,7 +405,7 @@ export default function AdminDashboardSeguro() {
           <div className="bg-white rounded-3xl shadow-xl shadow-purple-100/50 border border-pink-100 p-8 md:p-10 text-center w-full max-w-lg animate-in fade-in zoom-in duration-300">
             <div className="text-6xl mb-4">🔐</div>
             <h1 className="text-3xl font-black text-slate-800 mb-2">Seguridad Administrativa</h1>
-            <p className="text-slate-500 mb-8">Esteban, ingresa tu llave temporal para acceder al centro de comando.</p>
+            <p className="text-slate-500 mb-8">Ingresa tu llave temporal para acceder al centro de comando.</p>
 
             {mensaje2FA.texto && (
               <div className={`p-4 mb-6 rounded-2xl font-bold text-sm ${mensaje2FA.tipo === 'error' ? 'bg-red-50 text-red-600' : 'bg-purple-50 text-purple-700'}`}>
@@ -568,6 +563,7 @@ export default function AdminDashboardSeguro() {
                   <option value="Jugueteria">🎲 Jugueteria</option>
                   <option value="Cuidado personal">✨ Cuidado personal</option>
                   <option value="Tecnología">💻 Tecnología</option>
+                  <option value="Varios">🌈 Varios</option>
                 </select>
 
                 <button disabled={loading || cargandoImagen} type="submit" className="w-full mt-6 bg-gradient-to-r from-pink-400 to-purple-500 text-white font-bold py-4 rounded-2xl hover:scale-105 transition-all shadow-md disabled:opacity-50">

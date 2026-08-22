@@ -35,7 +35,6 @@ const formatearCOP = (valor: number | string) => {
 
 function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto: Producto, agregarAlCarrito: Function, usuarioActivo: any }) {
   const [indiceImg, setIndiceImg] = useState(0);
-  // Estados para detectar el deslizamiento en móviles
   const [touchStartX, setTouchStartX] = useState(0);
   const [touchEndX, setTouchEndX] = useState(0);
   
@@ -72,7 +71,6 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
   const imagenActual = listaFinal[indiceImg]?.url || listaFinal[0].url;
   const etiquetaActual = listaFinal[indiceImg]?.etiqueta || 'Principal';
 
-  // Hacemos que el evento 'e' sea opcional para poder llamarlo desde el táctil sin errores
   const nextImg = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     setIndiceImg((prev) => (prev + 1) % listaFinal.length);
@@ -83,7 +81,6 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
     setIndiceImg((prev) => (prev - 1 + listaFinal.length) % listaFinal.length);
   };
 
-  // Lógica para detectar el gesto Swipe en celulares
   const handleTouchStart = (e: React.TouchEvent) => {
     setTouchStartX(e.targetTouches[0].clientX);
   };
@@ -98,13 +95,12 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
     const minDeslizamiento = 50; 
 
     if (distancia > minDeslizamiento) {
-      nextImg(); // Deslizó hacia la izquierda
+      nextImg();
     }
     if (distancia < -minDeslizamiento) {
-      prevImg(); // Deslizó hacia la derecha
+      prevImg();
     }
     
-    // Reiniciamos los valores para el próximo gesto
     setTouchStartX(0);
     setTouchEndX(0);
   };
@@ -113,7 +109,6 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
     <div className="bg-white rounded-3xl border border-pink-100/80 overflow-hidden shadow-sm hover:shadow-xl hover:border-pink-300 transition-all duration-300 flex flex-col group">
       <div 
         className="h-48 sm:h-60 overflow-hidden bg-pink-50/50 relative"
-        // Agregamos los eventos táctiles al contenedor de la imagen
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -137,7 +132,6 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
             <button onClick={prevImg} className="hidden md:flex absolute z-10 left-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">‹</button>
             <button onClick={nextImg} className="hidden md:flex absolute z-10 right-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">›</button>
             
-            {/* Indicadores visuales de puntos (dots) en celulares para saber que hay más fotos */}
             <div className="md:hidden absolute bottom-12 left-1/2 transform -translate-x-1/2 flex gap-1 z-10">
               {listaFinal.map((_, idx) => (
                 <div key={idx} className={`h-1.5 rounded-full transition-all ${idx === indiceImg ? 'w-4 bg-purple-600' : 'w-1.5 bg-white/70'}`} />
@@ -283,11 +277,9 @@ export default function TiendaInteractivaTierna() {
     e.preventDefault();
     if (carrito.length === 0 || !usuarioActivo) return;
 
-    // 1. Generar código de pedido único
     const idPedido = `#OPALO-${Math.floor(1000 + Math.random() * 9000)}`;
     const fechaActual = new Date().toLocaleString();
 
-    // 2. Crear estructura del pedido para el Panel Admin local
     const nuevoPedidoAdmin = {
       id: idPedido,
       fecha: fechaActual,
@@ -298,11 +290,9 @@ export default function TiendaInteractivaTierna() {
       estado: 'Pendiente'
     };
 
-    // 3. Guardar en localStorage para que el Admin lo gestione
     const pedidosPrevios = JSON.parse(localStorage.getItem('opalo_pedidos_whatsapp') || '[]');
     localStorage.setItem('opalo_pedidos_whatsapp', JSON.stringify([nuevoPedidoAdmin, ...pedidosPrevios]));
 
-    // 4. Armar texto detallado para WhatsApp
     const detalleTexto = carrito.map(i => `• ${i.nombre} [${i.varianteSeleccionada}] - Cant: ${i.cantidad} - Subtotal: ${formatearCOP(Number(i.precio) * i.cantidad)}`).join('\n');
     
     const textoWhatsApp = 
@@ -317,10 +307,8 @@ export default function TiendaInteractivaTierna() {
     const numeroWhatsApp = "573193409024"; 
     const urlWpp = `https://wa.me/${numeroWhatsApp}?text=${encodeURIComponent(textoWhatsApp)}`;
 
-    // Abrir WhatsApp
     window.open(urlWpp, '_blank');
 
-    // 5. NUEVO: Llamar a la API para limpiar el carrito en BD
     try {
       await fetch('/api/carrito/limpiar', {
         method: 'POST',
@@ -328,7 +316,6 @@ export default function TiendaInteractivaTierna() {
         body: JSON.stringify({ usuario_id: usuarioActivo.id })
       });
       
-      // Limpiar estado local
       setCarrito([]); 
       localStorage.removeItem('carritoCompras');
       mostrarToast("✨ ¡Pedido enviado y carrito vaciado!");
@@ -378,7 +365,6 @@ export default function TiendaInteractivaTierna() {
       if (res.ok) {
         const data = await res.json();
         
-        // Verificamos si es admin por la base de datos (o por el correo como respaldo)
         const esAdministrador = data.esAdmin !== undefined ? data.esAdmin : (data.email === 'opalouniversodedetalles@gmail.com');
         
         const datosUsuario = { 
@@ -392,7 +378,6 @@ export default function TiendaInteractivaTierna() {
         setNombreCliente(data.nombre);
         localStorage.setItem('usuarioActivo', JSON.stringify(datosUsuario));
         
-        // Cerrar modal y limpiar
         setModalLogin(false);
         setFormAuth({ nombre: '', email: '', password: '' });
         setMensajeAuth({ texto: '', tipo: '' });
@@ -529,7 +514,7 @@ export default function TiendaInteractivaTierna() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {['Todos', 'Peluches', 'Dulceria', 'Maletas y Bolsos', 'Ropa Deportiva', 'Mugs y Termos', 'Jugueteria', 'Cuidado personal', 'Tecnología'].map((cat) => (
+            {['Todos', 'Peluches', 'Dulceria', 'Maletas y Bolsos', 'Ropa Deportiva', 'Mugs y Termos', 'Jugueteria', 'Cuidado personal', 'Tecnología', 'Varios'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setCategoriaActiva(cat)}
