@@ -52,11 +52,22 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
     item => item && typeof item.url === 'string' && item.url.trim() !== ''
   );
 
-  const listaFinal = imagenesValidas.length > 0 
-    ? imagenesValidas 
-    : (producto.imagen_url && producto.imagen_url.trim() !== '' 
-        ? [{ url: producto.imagen_url, etiqueta: 'Principal' }] 
-        : [{ url: FALLBACK_IMAGE, etiqueta: 'Disponible' }]);
+  // 🛠️ SOLUCIÓN AQUÍ: Combinamos la imagen principal con la galería
+  let listaFinal: Variante[] = [];
+  
+  // 1. Ponemos la imagen principal de primera SIEMPRE
+  if (producto.imagen_url && producto.imagen_url.trim() !== '') {
+    listaFinal.push({ url: producto.imagen_url, etiqueta: 'Principal' });
+  } else {
+    listaFinal.push({ url: FALLBACK_IMAGE, etiqueta: 'Disponible' });
+  }
+
+  // 2. Agregamos el resto de la galería filtrando posibles duplicados de la principal
+  imagenesValidas.forEach(variante => {
+    if (variante.url !== listaFinal[0].url) {
+      listaFinal.push(variante);
+    }
+  });
 
   const imagenActual = listaFinal[indiceImg]?.url || listaFinal[0].url;
   const etiquetaActual = listaFinal[indiceImg]?.etiqueta || 'Principal';
@@ -90,8 +101,9 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
 
         {listaFinal.length > 1 && (
           <>
-            <button onClick={prevImg} className="absolute left-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">‹</button>
-            <button onClick={nextImg} className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">›</button>
+            {/* 🛠️ Añadido z-10 a los botones para asegurar clics precisos */}
+            <button onClick={prevImg} className="absolute z-10 left-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">‹</button>
+            <button onClick={nextImg} className="absolute z-10 right-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">›</button>
           </>
         )}
       </div>
