@@ -31,6 +31,7 @@ interface UsuarioRegistrado {
   id: string | number;
   nombre: string;
   email: string;
+  esAdmin?: boolean;
 }
 
 interface PedidoWhatsApp {
@@ -80,13 +81,20 @@ export default function AdminDashboardSeguro() {
   const [galeria, setGaleria] = useState<Variante[]>([]);
   const [nuevaImg, setNuevaImg] = useState({ url: '', etiqueta: '' });
 
+  // Estados para modales de edición (Ventas y Usuarios)
+  const [modalEditarVenta, setModalEditarVenta] = useState(false);
+  const [ventaEditando, setVentaEditando] = useState<Venta>({ id: '', producto_nombre: '', cantidad: 0, total: 0, fecha: '' });
+
+  const [modalEditarUsuario, setModalEditarUsuario] = useState(false);
+  const [usuarioEditando, setUsuarioEditando] = useState<UsuarioRegistrado>({ id: '', nombre: '', email: '', esAdmin: false });
+
   useEffect(() => {
     const sesion = localStorage.getItem('usuarioActivo');
     if (!sesion) { router.push('/'); return; }
     const usuario = JSON.parse(sesion);
     
-    if (usuario.email !== 'opalouniversodedetalles@gmail.com') {
-      alert("Acceso denegado: Esta zona es exclusiva para el administrador principal.");
+    if (usuario.email !== 'opalouniversodedetalles@gmail.com' && !usuario.esAdmin) {
+      alert("Acceso denegado: Esta zona es exclusiva para el administrador.");
       router.push('/'); return;
     }
     setUsuarioAdmin(usuario);
@@ -137,11 +145,117 @@ export default function AdminDashboardSeguro() {
     if (adminVerificado) fetchData();
   }, [adminVerificado]);
 
-  const aprobarPedidoWhatsApp = async (pedido: PedidoWhatsApp) => {
-    if (!window.confirm(`¿Estás seguro de aprobar el pedido ${pedido.id}? Esto registrará la venta y descontará el inventario.`)) {
-      return;
-    }
+  // --- LÓGICA DE VENTAS ---
+  const iniciarEdicionVenta = (venta: Venta) => {
+    setVentaEditando(venta);
+    setModalEditarVenta(true);
+  };
 
+  const guardarEdicionVenta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMensajeGlobal({ texto: 'Guardando cambios en la venta...', tipo: 'info' });
+    try {
+      const res = await fetch(`/api/ventas/${ventaEditando.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(ventaEditando)
+      });
+      if (res.ok) {
+        setMensajeGlobal({ texto: 'Venta actualizada correctamente.', tipo: 'exito' });
+        setModalEditarVenta(false);
+        fetchData();
+      } else {
+        setMensajeGlobal({ texto: 'Error al actualizar la venta.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    }
+  };
+
+  const eliminarVenta = async (id: string) => {
+    if (!window.confirm("¿Seguro que deseas eliminar este registro de venta?")) return;
+    setMensajeGlobal({ texto: 'Eliminando venta...', tipo: 'info' });
+    try {
+      const res = await fetch(`/api/ventas/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setMensajeGlobal({ texto: 'Venta eliminada correctamente.', tipo: 'exito' });
+        fetchData();
+      } else {
+        setMensajeGlobal({ texto: 'Error al eliminar la venta.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    }
+  };
+
+  // --- LÓGICA DE USUARIOS ---
+  const iniciarEdicionUsuario = (usuario: UsuarioRegistrado) => {
+    setUsuarioEditando(usuario);
+    setModalEditarUsuario(true);
+  };
+
+  const guardarEdicionUsuario = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMensajeGlobal({ texto: 'Guardando cambios del usuario...', tipo: 'info' });
+    try {
+      const res = await fetch(`/api/usuarios/${usuarioEditando.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(usuarioEditando)
+      });
+      if (res.ok) {
+        setMensajeGlobal({ texto: 'Usuario actualizado correctamente.', tipo: 'exito' });
+        setModalEditarUsuario(false);
+        fetchData();
+      } else {
+        setMensajeGlobal({ texto: 'Error al actualizar usuario.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    }
+  };
+
+  const eliminarUsuario = async (id: string | number) => {
+    if (!window.confirm("¿Seguro que deseas eliminar este cliente? Se borrará su acceso.")) return;
+    setMensajeGlobal({ texto: 'Eliminando usuario...', tipo: 'info' });
+    try {
+      const res = await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        setMensajeGlobal({ texto: 'Usuario eliminado correctamente.', tipo: 'exito' });
+        fetchData();
+      } else {
+        setMensajeGlobal({ texto: 'Error al eliminar usuario.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    }
+  };
+
+  const toggleAdminUsuario = async (usuario: UsuarioRegistrado) => {
+    const accion = usuario.esAdmin ? "quitarle" : "darle";
+    if (!window.confirm(`¿Seguro que deseas ${accion} los permisos de administrador a ${usuario.nombre}?`)) return;
+    
+    setMensajeGlobal({ texto: 'Actualizando permisos...', tipo: 'info' });
+    try {
+      const res = await fetch(`/api/usuarios/${usuario.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...usuario, esAdmin: !usuario.esAdmin })
+      });
+      if (res.ok) {
+        setMensajeGlobal({ texto: 'Permisos actualizados correctamente.', tipo: 'exito' });
+        fetchData();
+      } else {
+        setMensajeGlobal({ texto: 'Error al actualizar permisos.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    }
+  };
+
+  // --- RESTO DE FUNCIONES (PRODUCTOS Y WHATSAPP) ---
+  const aprobarPedidoWhatsApp = async (pedido: PedidoWhatsApp) => {
+    if (!window.confirm(`¿Estás seguro de aprobar el pedido ${pedido.id}? Esto registrará la venta y descontará el inventario.`)) return;
     setMensajeGlobal({ texto: 'Procesando venta y actualizando inventario...', tipo: 'info' });
 
     try {
@@ -157,16 +271,11 @@ export default function AdminDashboardSeguro() {
           })
         });
 
-        if (!resVenta.ok) {
-          const errorText = await resVenta.text();
-          console.error("Error al registrar venta en API:", errorText);
-          throw new Error(`Error en API de ventas: ${errorText}`);
-        }
+        if (!resVenta.ok) throw new Error(`Error en API de ventas`);
 
         const productoActual = productos.find(p => String(p.id) === String(item.id));
         if (productoActual) {
           const nuevoStock = Math.max(0, Number(productoActual.stock) - Number(item.cantidad));
-          
           let galeriaFormateada = productoActual.galeria;
           if (typeof galeriaFormateada === 'string') {
             try { galeriaFormateada = JSON.parse(galeriaFormateada); } catch(e) { galeriaFormateada = []; }
@@ -185,14 +294,7 @@ export default function AdminDashboardSeguro() {
               galeria: galeriaFormateada
             })
           });
-
-          if (!resStock.ok) {
-            const errorStockText = await resStock.text();
-            console.error("Error al actualizar stock en API:", errorStockText);
-            throw new Error(`Error en API de productos: ${errorStockText}`);
-          }
-        } else {
-          console.warn(`No se encontró el producto con ID ${item.id} en el estado local para descontar stock.`);
+          if (!resStock.ok) throw new Error(`Error en API de productos`);
         }
       }
 
@@ -200,14 +302,11 @@ export default function AdminDashboardSeguro() {
       setPedidosWhatsApp(actualizados);
       localStorage.setItem('opalo_pedidos_whatsapp', JSON.stringify(actualizados));
 
-      setMensajeGlobal({ texto: `✨ ¡Pedido ${pedido.id} aprobado con éxito! Venta registrada y stock actualizado.`, tipo: 'exito' });
-      
+      setMensajeGlobal({ texto: `✨ ¡Pedido ${pedido.id} aprobado con éxito!`, tipo: 'exito' });
       await fetchData();
-
       setTimeout(() => setMensajeGlobal({ texto: '', tipo: '' }), 4000);
     } catch (error) {
-      console.error("Error detallado al aprobar pedido:", error);
-      setMensajeGlobal({ texto: 'Hubo un error al procesar la venta. Revisa la consola (F12).', tipo: 'error' });
+      setMensajeGlobal({ texto: 'Hubo un error al procesar la venta.', tipo: 'error' });
     }
   };
 
@@ -705,9 +804,15 @@ export default function AdminDashboardSeguro() {
                ) : (
                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                    {ventas.map((venta) => (
-                     <div key={venta.id} className="border-2 border-dashed border-slate-200 rounded-2xl p-5 bg-[#fafafa] relative hover:border-pink-300 transition-colors">
+                     <div key={venta.id} className="border-2 border-dashed border-slate-200 rounded-2xl p-5 bg-[#fafafa] relative hover:border-pink-300 transition-colors group">
                        <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 w-8 h-6 bg-white border-2 border-slate-200 rounded-full flex items-center justify-center text-[10px]">📌</div>
                        
+                       {/* Botones de acción ocultos que aparecen al pasar el cursor */}
+                       <div className="absolute top-3 right-3 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                         <button onClick={() => iniciarEdicionVenta(venta)} className="p-1.5 bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200" title="Editar Venta">✏️</button>
+                         <button onClick={() => eliminarVenta(venta.id)} className="p-1.5 bg-red-100 text-red-600 rounded-lg hover:bg-red-200" title="Eliminar Venta">🗑️</button>
+                       </div>
+
                        <div className="text-center border-b border-slate-200 pb-3 mb-3 mt-2">
                          <p className="text-[10px] font-bold text-slate-400 uppercase">Universo Detalles</p>
                          <p className="text-xs text-slate-500">{new Date(venta.fecha).toLocaleString('es-CO')}</p>
@@ -753,6 +858,7 @@ export default function AdminDashboardSeguro() {
                          <th className="p-4 font-black">ID</th>
                          <th className="p-4 font-black">Nombre del Cliente</th>
                          <th className="p-4 font-black">Correo Electrónico</th>
+                         <th className="p-4 font-black text-right">Acciones</th>
                        </tr>
                      </thead>
                      <tbody className="text-sm divide-y divide-pink-50">
@@ -764,11 +870,22 @@ export default function AdminDashboardSeguro() {
                                {u.nombre.charAt(0)}
                              </div>
                              {u.nombre}
-                             {u.email === 'opalouniversodedetalles@gmail.com' && (
+                             {(u.esAdmin || u.email === 'opalouniversodedetalles@gmail.com') && (
                                <span className="bg-purple-100 text-purple-600 text-[9px] px-2 py-0.5 rounded-full font-black ml-2 uppercase">👑 Admin</span>
                              )}
                            </td>
                            <td className="p-4 text-slate-500 font-medium">{u.email}</td>
+                           <td className="p-4 text-right space-x-2">
+                             <button 
+                               onClick={() => toggleAdminUsuario(u)} 
+                               className={`p-2 rounded-xl transition-colors ${u.esAdmin ? 'bg-purple-100 text-purple-700 hover:bg-purple-200' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`} 
+                               title={u.esAdmin ? "Quitar Permisos Admin" : "Hacer Administrador"}
+                             >
+                               👑
+                             </button>
+                             <button onClick={() => iniciarEdicionUsuario(u)} className="p-2 bg-amber-50 text-amber-600 rounded-xl hover:bg-amber-100 transition-colors" title="Editar Usuario">✏️</button>
+                             <button onClick={() => eliminarUsuario(u.id)} className="p-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors" title="Eliminar Usuario">🗑️</button>
+                           </td>
                          </tr>
                        ))}
                      </tbody>
@@ -779,6 +896,56 @@ export default function AdminDashboardSeguro() {
           )}
 
         </main>
+      )}
+
+      {/* --- MODALES DE EDICIÓN --- */}
+      
+      {/* Modal Editar Venta */}
+      {modalEditarVenta && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8 relative border border-pink-100">
+            <button onClick={() => setModalEditarVenta(false)} className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500 hover:bg-slate-200">✕</button>
+            <h2 className="text-xl font-black text-slate-800 mb-4">Editar Venta 🧾</h2>
+            <form onSubmit={guardarEdicionVenta} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1">Producto</label>
+                <input required type="text" value={ventaEditando.producto_nombre} onChange={e => setVentaEditando({...ventaEditando, producto_nombre: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">Cantidad</label>
+                  <input required type="number" value={ventaEditando.cantidad} onChange={e => setVentaEditando({...ventaEditando, cantidad: Number(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">Total Pagado (COP)</label>
+                  <input required type="number" value={ventaEditando.total} onChange={e => setVentaEditando({...ventaEditando, total: Number(e.target.value)})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+                </div>
+              </div>
+              <button type="submit" className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-2xl transition-all">Guardar Cambios</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar Usuario */}
+      {modalEditarUsuario && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8 relative border border-pink-100">
+            <button onClick={() => setModalEditarUsuario(false)} className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500 hover:bg-slate-200">✕</button>
+            <h2 className="text-xl font-black text-slate-800 mb-4">Editar Usuario 👤</h2>
+            <form onSubmit={guardarEdicionUsuario} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1">Nombre</label>
+                <input required type="text" value={usuarioEditando.nombre} onChange={e => setUsuarioEditando({...usuarioEditando, nombre: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1">Correo Electrónico</label>
+                <input required type="email" value={usuarioEditando.email} onChange={e => setUsuarioEditando({...usuarioEditando, email: e.target.value})} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+              </div>
+              <button type="submit" className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-2xl transition-all">Guardar Usuario</button>
+            </form>
+          </div>
+        </div>
       )}
 
       {adminVerificado && (
