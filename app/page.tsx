@@ -35,6 +35,10 @@ const formatearCOP = (valor: number | string) => {
 
 function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto: Producto, agregarAlCarrito: Function, usuarioActivo: any }) {
   const [indiceImg, setIndiceImg] = useState(0);
+  // Estados para detectar el deslizamiento en móviles
+  const [touchStartX, setTouchStartX] = useState(0);
+  const [touchEndX, setTouchEndX] = useState(0);
+  
   const FALLBACK_IMAGE = "/logo.jpg";
 
   let galeriaArray: Variante[] = [];
@@ -52,17 +56,13 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
     item => item && typeof item.url === 'string' && item.url.trim() !== ''
   );
 
-  // 🛠️ SOLUCIÓN AQUÍ: Combinamos la imagen principal con la galería
   let listaFinal: Variante[] = [];
-  
-  // 1. Ponemos la imagen principal de primera SIEMPRE
   if (producto.imagen_url && producto.imagen_url.trim() !== '') {
     listaFinal.push({ url: producto.imagen_url, etiqueta: 'Principal' });
   } else {
     listaFinal.push({ url: FALLBACK_IMAGE, etiqueta: 'Disponible' });
   }
 
-  // 2. Agregamos el resto de la galería filtrando posibles duplicados de la principal
   imagenesValidas.forEach(variante => {
     if (variante.url !== listaFinal[0].url) {
       listaFinal.push(variante);
@@ -72,23 +72,56 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
   const imagenActual = listaFinal[indiceImg]?.url || listaFinal[0].url;
   const etiquetaActual = listaFinal[indiceImg]?.etiqueta || 'Principal';
 
-  const nextImg = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  // Hacemos que el evento 'e' sea opcional para poder llamarlo desde el táctil sin errores
+  const nextImg = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     setIndiceImg((prev) => (prev + 1) % listaFinal.length);
   };
 
-  const prevImg = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const prevImg = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     setIndiceImg((prev) => (prev - 1 + listaFinal.length) % listaFinal.length);
+  };
+
+  // Lógica para detectar el gesto Swipe en celulares
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setTouchStartX(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    setTouchEndX(e.targetTouches[0].clientX);
+  };
+
+  const handleTouchEnd = () => {
+    if (!touchStartX || !touchEndX) return;
+    const distancia = touchStartX - touchEndX;
+    const minDeslizamiento = 50; 
+
+    if (distancia > minDeslizamiento) {
+      nextImg(); // Deslizó hacia la izquierda
+    }
+    if (distancia < -minDeslizamiento) {
+      prevImg(); // Deslizó hacia la derecha
+    }
+    
+    // Reiniciamos los valores para el próximo gesto
+    setTouchStartX(0);
+    setTouchEndX(0);
   };
 
   return (
     <div className="bg-white rounded-3xl border border-pink-100/80 overflow-hidden shadow-sm hover:shadow-xl hover:border-pink-300 transition-all duration-300 flex flex-col group">
-      <div className="h-48 sm:h-60 overflow-hidden bg-pink-50/50 relative">
+      <div 
+        className="h-48 sm:h-60 overflow-hidden bg-pink-50/50 relative"
+        // Agregamos los eventos táctiles al contenedor de la imagen
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+      >
         <img 
           src={imagenActual} 
           alt={producto.nombre} 
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 select-none pointer-events-none" 
         />
         
         <span className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase text-purple-600 shadow-xs border border-pink-100">
@@ -101,9 +134,15 @@ function ProductoCard({ producto, agregarAlCarrito, usuarioActivo }: { producto:
 
         {listaFinal.length > 1 && (
           <>
-            {/* 🛠️ Añadido z-10 a los botones para asegurar clics precisos */}
-            <button onClick={prevImg} className="absolute z-10 left-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">‹</button>
-            <button onClick={nextImg} className="absolute z-10 right-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full flex items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">›</button>
+            <button onClick={prevImg} className="hidden md:flex absolute z-10 left-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">‹</button>
+            <button onClick={nextImg} className="hidden md:flex absolute z-10 right-2 top-1/2 transform -translate-y-1/2 bg-white/90 w-8 h-8 rounded-full items-center justify-center text-purple-700 font-black shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-purple-100">›</button>
+            
+            {/* Indicadores visuales de puntos (dots) en celulares para saber que hay más fotos */}
+            <div className="md:hidden absolute bottom-12 left-1/2 transform -translate-x-1/2 flex gap-1 z-10">
+              {listaFinal.map((_, idx) => (
+                <div key={idx} className={`h-1.5 rounded-full transition-all ${idx === indiceImg ? 'w-4 bg-purple-600' : 'w-1.5 bg-white/70'}`} />
+              ))}
+            </div>
           </>
         )}
       </div>
