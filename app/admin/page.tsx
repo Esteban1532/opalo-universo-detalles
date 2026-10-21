@@ -88,6 +88,11 @@ export default function AdminDashboardSeguro() {
   const [modalEditarUsuario, setModalEditarUsuario] = useState(false);
   const [usuarioEditando, setUsuarioEditando] = useState<UsuarioRegistrado>({ id: '', nombre: '', email: '', esAdmin: false });
 
+  // Estado para marcar un producto como vendido desde el inventario
+  const [productoVendiendo, setProductoVendiendo] = useState<Producto | null>(null);
+  const [ventaManual, setVentaManual] = useState({ cantidad: '1', total: '' });
+  const [registrandoVenta, setRegistrandoVenta] = useState(false);
+
   useEffect(() => {
     const sesion = localStorage.getItem('usuarioActivo');
     if (!sesion) { router.push('/'); return; }
@@ -173,12 +178,18 @@ export default function AdminDashboardSeguro() {
   };
 
   const eliminarVenta = async (id: string) => {
-    if (!window.confirm("¿Seguro que deseas eliminar este registro de venta?")) return;
+    if (!window.confirm("¿Seguro que deseas eliminar este registro de venta? Las unidades volverán al inventario.")) return;
     setMensajeGlobal({ texto: 'Eliminando venta...', tipo: 'info' });
     try {
       const res = await fetch(`/api/ventas/${id}`, { method: 'DELETE' });
       if (res.ok) {
-        setMensajeGlobal({ texto: 'Venta eliminada correctamente.', tipo: 'exito' });
+        const data = await res.json().catch(() => ({}));
+        setMensajeGlobal({
+          texto: data.stockDevuelto
+            ? `Venta eliminada. Se devolvieron ${data.cantidad} und al inventario.`
+            : 'Venta eliminada. No se encontró el producto en el inventario, el stock no cambió.',
+          tipo: data.stockDevuelto ? 'exito' : 'info'
+        });
         fetchData();
       } else {
         setMensajeGlobal({ texto: 'Error al eliminar la venta.', tipo: 'error' });
@@ -465,6 +476,58 @@ export default function AdminDashboardSeguro() {
     } catch (error) { setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' }); }
   };
 
+  // --- MARCAR COMO VENDIDO (VENTA MANUAL DESDE INVENTARIO) ---
+  const abrirMarcarVendido = (producto: Producto) => {
+    setProductoVendiendo(producto);
+    setVentaManual({ cantidad: '1', total: Math.round(Number(producto.precio)).toString() });
+  };
+
+  const cambiarCantidadVenta = (valor: string) => {
+    const cantidad = Number(valor);
+    const totalSugerido = productoVendiendo && cantidad > 0
+      ? Math.round(Number(productoVendiendo.precio) * cantidad).toString()
+      : ventaManual.total;
+    setVentaManual({ cantidad: valor, total: totalSugerido });
+  };
+
+  const confirmarMarcarVendido = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!productoVendiendo) return;
+
+    const cantidad = Number(ventaManual.cantidad);
+    if (!Number.isInteger(cantidad) || cantidad < 1) {
+      setMensajeGlobal({ texto: 'La cantidad debe ser al menos 1.', tipo: 'error' });
+      return;
+    }
+    if (cantidad > Number(productoVendiendo.stock)) {
+      setMensajeGlobal({ texto: `Solo hay ${productoVendiendo.stock} unidades en inventario.`, tipo: 'error' });
+      return;
+    }
+
+    setRegistrandoVenta(true);
+    try {
+      const res = await fetch(`/api/productos/${productoVendiendo.id}/vender`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cantidad, total: Number(ventaManual.total) })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok) {
+        setMensajeGlobal({ texto: `✅ ${cantidad} und de "${productoVendiendo.nombre}" marcadas como vendidas.`, tipo: 'exito' });
+        setProductoVendiendo(null);
+        await fetchData();
+        setTimeout(() => setMensajeGlobal({ texto: '', tipo: '' }), 4000);
+      } else {
+        setMensajeGlobal({ texto: data.error || 'No se pudo marcar como vendido.', tipo: 'error' });
+      }
+    } catch (error) {
+      setMensajeGlobal({ texto: 'Error de conexión.', tipo: 'error' });
+    } finally {
+      setRegistrandoVenta(false);
+    }
+  };
+
   const totalStock = productos.reduce((acc, curr) => acc + Number(curr.stock), 0);
   const totalVentasDinero = ventas.reduce((acc, curr) => acc + Number(curr.total), 0);
   const totalProductosVendidos = ventas.reduce((acc, curr) => acc + Number(curr.cantidad), 0);
@@ -706,7 +769,13 @@ export default function AdminDashboardSeguro() {
                           <td className="p-4">
                             <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${Number(p.stock) < 5 ? 'bg-red-100 text-red-600' : 'bg-emerald-100 text-emerald-700'}`}>{p.stock} und</span>
                           </td>
-                          <td className="p-4 text-right space-x-2">
+                          <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                            <button
+                              onClick={() => abrirMarcarVendido(p)}
+                              disabled={Number(p.stock) <= 0}
+                              className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                              title={Number(p.stock) <= 0 ? 'Sin stock' : 'Marcar como vendido'}
+                            >✅</button>
                             <button onClick={() => iniciarEdicion(p)} className="p-2 bg-amber-50 text-amber-600 rounded-xl hover:bg-amber-100 transition-colors" title="Editar">✏️</button>
                             <button onClick={() => eliminarProducto(p.id)} className="p-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-100 transition-colors" title="Eliminar">🗑️</button>
                           </td>
@@ -922,6 +991,35 @@ export default function AdminDashboardSeguro() {
                 </div>
               </div>
               <button type="submit" className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3.5 rounded-2xl transition-all">Guardar Cambios</button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Marcar como Vendido */}
+      {productoVendiendo && (
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 sm:p-8 relative border border-pink-100">
+            <button onClick={() => setProductoVendiendo(null)} className="absolute top-4 right-4 sm:top-5 sm:right-5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-500 hover:bg-slate-200">✕</button>
+            <h2 className="text-xl font-black text-slate-800 mb-1">Marcar como Vendido ✅</h2>
+            <p className="text-sm text-slate-500 mb-4">
+              <span className="font-bold text-slate-700">{productoVendiendo.nombre}</span> · En inventario: {productoVendiendo.stock} und
+            </p>
+            <form onSubmit={confirmarMarcarVendido} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">Cantidad vendida</label>
+                  <input required type="number" min={1} max={Number(productoVendiendo.stock)} step={1} value={ventaManual.cantidad} onChange={e => cambiarCantidadVenta(e.target.value)} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 mb-1">Total cobrado (COP)</label>
+                  <input required type="number" min={0} value={ventaManual.total} onChange={e => setVentaManual({ ...ventaManual, total: e.target.value })} className="w-full bg-slate-50 border border-slate-200 p-3 rounded-2xl outline-none text-sm" />
+                </div>
+              </div>
+              <p className="text-xs text-slate-400">Se descontará del inventario y quedará registrado en el historial de ventas.</p>
+              <button type="submit" disabled={registrandoVenta} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold py-3.5 rounded-2xl transition-all">
+                {registrandoVenta ? 'Registrando...' : 'Confirmar venta'}
+              </button>
             </form>
           </div>
         </div>
