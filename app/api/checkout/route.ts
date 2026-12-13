@@ -32,12 +32,17 @@ export async function POST(request: Request) {
     client.release();
 
     // 2. Enviar correo de notificación al Administrador
+    // Cuenta que envía el aviso y buzón que lo recibe: se leen de variables de entorno
+    // (CORREO_REMITENTE y CORREO_AVISOS) para no dejar correos personales en el código.
+    const correoRemitente = process.env.CORREO_REMITENTE || 'opalouniversodedetalles@gmail.com';
+    const correoAvisos = process.env.CORREO_AVISOS || correoRemitente;
+
     if (process.env.CORREO_PASS_APP) {
       try {
         const transporter = nodemailer.createTransport({
           service: 'gmail',
           auth: {
-            user: 'reinosoesteban73@gmail.com',
+            user: correoRemitente,
             pass: process.env.CORREO_PASS_APP,
           },
         });
@@ -45,8 +50,8 @@ export async function POST(request: Request) {
         const itemsHtml = items.map((i: any) => `<li><b>${i.nombre}</b> (x${i.cantidad}) - $${Number(i.precio) * i.cantidad}</li>`).join('');
 
         await transporter.sendMail({
-          from: '"Universo Detalles 🛒" <reinosoesteban73@gmail.com>',
-          to: 'reinosoesteban73@gmail.com',
+          from: `"Universo Detalles 🛒" <${correoRemitente}>`,
+          to: correoAvisos,
           subject: `🚨 ¡Nueva Venta Realizada via ${metodoPago}!`,
           html: `
             <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #FFF9F6; border-radius: 15px;">
