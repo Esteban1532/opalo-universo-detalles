@@ -21,10 +21,10 @@ export async function POST(request: Request) {
     // 1. Generar código aleatorio de 6 dígitos
     const codigoAleatorio = Math.floor(100000 + Math.random() * 900000).toString();
 
-    // 🚨 RESPALDO DE EMERGENCIA EN LA TERMINAL DE VS CODE
-    console.log("\n========================================");
-    console.log(`🔑 CÓDIGO TEMPORAL ADMIN PARA ${email}: ${codigoAleatorio}`);
-    console.log("========================================\n");
+    // Respaldo solo en desarrollo: en producción el código nunca se escribe en los registros.
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`Código temporal de administrador para ${email}: ${codigoAleatorio}`);
+    }
 
     const client = await pool.connect();
     await client.query(
@@ -39,13 +39,13 @@ export async function POST(request: Request) {
         const transporter = nodemailer.createTransport({
           service: 'gmail',
           auth: {
-            user: 'opalouniversodedetalles@gmail.com',
+            user: process.env.CORREO_REMITENTE || 'opalouniversodedetalles@gmail.com',
             pass: process.env.CORREO_PASS_APP,
           },
         });
 
         await transporter.sendMail({
-          from: '"Universo Detalles 🧸" <opalouniversodedetalles@gmail.com>',
+          from: `"Universo Detalles 🧸" <${process.env.CORREO_REMITENTE || 'opalouniversodedetalles@gmail.com'}>`,
           to: email,
           subject: '🔑 Código de Acceso Temporal - Panel Admin',
           html: `
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
           `,
         });
       } catch (mailError) {
-        console.log("Aviso: El correo no se pudo enviar, pero puedes ver el código en la terminal de arriba.");
+        console.error("Aviso: el correo con el código de administrador no se pudo enviar.");
       }
     }
 
